@@ -1,12 +1,10 @@
-import asyncio
-import pyperclip
-import httpx
-import time
-import sys
 import re
+import sys
+
+import pyperclip
+
 
 def get_clipboard_content():
-
     raw = pyperclip.paste()
     if not raw or not raw.strip():
         print("\n[ERROR] The clipboard is empty. Copy a request from Burp before running.")
@@ -17,13 +15,7 @@ def get_clipboard_content():
 
 def parse_request(lines: list[str]) -> dict:
 
-    data = {
-        "method": None,
-        "path": None,
-        "protocol": None,
-        "headers": {},
-        "body": None
-    }
+    data = {"method": None, "path": None, "protocol": None, "headers": {}, "body": None}
 
     request_line_pattern = re.compile(r"^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+\S+\s+HTTP/\d")
     if not request_line_pattern.match(lines[0]):
@@ -35,25 +27,44 @@ def parse_request(lines: list[str]) -> dict:
     data["path"] = parts[1]
     data["protocol"] = parts[2]
 
-    white_line = None
-    for index,line in enumerate(lines[1:]):
+    blank_line_index = None
+    for index, line in enumerate(lines[1:], start=1):
         if not line.strip():
-            white_line = index+1
+            blank_line_index = index
             break
 
-    for index,line in enumerate(lines[1:]):
-        name, sep, value = line.partition(":")
-        if index < white_line and line != "":
-            data["headers"][name] = value.strip()
-    
+    if blank_line_index is None:
+        blank_line_index = len(lines)
 
-    body_lines = lines[white_line+1:]
+    # name-without-spaces: value
+    header_pattern = re.compile(r"^[A-Za-z0-9-]+:\s?.*$")
+
+    for line in lines[1:blank_line_index]:
+        if not line.strip():
+            continue
+
+        if not header_pattern.match(line):
+            print(
+                f"\n[WARNING] Line does not look like a header: {line!r}\n"
+                "This may mean the body is glued to the headers "
+                "(missing blank line between them)."
+            )
+            continue
+
+        name, sep, value = line.partition(":")
+        data["headers"][name.strip()] = value.strip()
+
+    body_lines = lines[blank_line_index + 1 :]
     data["body"] = "\n".join(body_lines).strip() or None
 
     return data
-        
 
-request_header = get_clipboard_content()
 
-data = parse_request(request_header)
-print(data["body"])
+def main():
+    lines = get_clipboard_content()
+    data = parse_request(lines)
+    print(data)
+
+
+if __name__ == "__main__":
+    main()
