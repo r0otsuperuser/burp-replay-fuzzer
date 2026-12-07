@@ -18,7 +18,7 @@ def parse_request(lines: list[str]) -> dict:
     data = {"method": None, "path": None, "protocol": None, "headers": {}, "body": None}
 
     request_line_pattern = re.compile(r"^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+\S+\s+HTTP/\d")
-    if not request_line_pattern.match(lines[0]):
+    if not lines or not request_line_pattern.match(lines[0]):
         print("\nThis not is a request.")
         sys.exit(1)
 
