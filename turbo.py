@@ -1,7 +1,10 @@
+import argparse
 import re
 import sys
 
 import pyperclip
+
+PAYLOAD_MARKER_PATTERN = re.compile(r"§(.*?)§")
 
 
 def get_clipboard_content():
@@ -60,10 +63,88 @@ def parse_request(lines: list[str]) -> dict:
     return data
 
 
+def build_base_url(data: dict, use_http: bool) -> str:
+    host = data["headers"].get("Host")
+    if not host:
+        print("\n[ERROR] No Host header found in the request. Cannot build target URL.")
+        sys.exit(1)
+
+    scheme = "http" if use_http else "https"
+    return f"{scheme}://{host}"
+
+
+def count_payload_markers(data: dict) -> int:
+    texts = []
+
+    texts.append(data["path"] or "")
+    texts.append(data["body"] or "")
+    texts.append("\n".join(data["headers"].values()))
+
+    return sum(len(PAYLOAD_MARKER_PATTERN.findall(text)) for text in texts)
+
+
+def sniper(url: str, data: dict, args):
+    raise NotImplementedError("sniper mode not implemented yet")
+
+
+def cluster_bomb(url: str, data: dict, args):
+    raise NotImplementedError("cluster-bomb mode not implemented yet")
+
+
+def battering_ram(url: str, data: dict, args):
+    raise NotImplementedError("battering-ram mode not implemented yet")
+
+
+def pitchfork(url: str, data: dict, args):
+    raise NotImplementedError("pitchfork mode not implemented yet")
+
+
+ATTACK_MODES = {
+    "sniper": sniper,
+    "cluster-bomb": cluster_bomb,
+    "battering-ram": battering_ram,
+    "pitchfork": pitchfork,
+}
+
+
+def attack_mode(marker_count: int, forced_mode: str | None) -> str:
+    if marker_count == 0:
+        print("[ERROR] No payload marker (§...§) found.")
+        sys.exit(1)
+    if forced_mode:
+        return forced_mode
+    return "sniper" if marker_count == 1 else "cluster-bomb"
+
+
 def main():
+    parser = argparse.ArgumentParser(
+        description="Replay and fuzz HTTP requests copied from Burp Suite."
+    )
+    parser.add_argument(
+        "-w", "--wordlist", help="Path to the payload wordlist (one value per line)."
+    )
+    parser.add_argument(
+        "-c", "--concurrency", type=int, default=10, help="Max concurrent requests (default: 10)."
+    )
+    parser.add_argument(
+        "--http", action="store_true", help="Force plain HTTP instead of the default HTTPS."
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["sniper", "battering-ram", "pitchfork", "cluster-bomb"],
+        default=None,
+        help="Force a specific attack mode, overriding automatic detection based on marker count.",
+    )
+    args = parser.parse_args()
+
     lines = get_clipboard_content()
     data = parse_request(lines)
-    print(data)
+
+    url = build_base_url(data, args.http)
+    marker_count = count_payload_markers(data)
+
+    mode = attack_mode(marker_count, args.mode)
+    ATTACK_MODES[mode](url, data, args)
 
 
 if __name__ == "__main__":
